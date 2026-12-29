@@ -14,7 +14,7 @@
 [![Gemini AI](https://img.shields.io/badge/Gemini_AI-Rutas_con_IA-262626?style=for-the-badge&logo=googlegemini&logoColor=FED560)](https://ai.google.dev/)
 [![PWA / Android TWA](https://img.shields.io/badge/PWA_%2F_APK-Android_TWA-262626?style=for-the-badge&logo=android&logoColor=FED560)](https://www.pwabuilder.com/)
 
-[Abrir la aplicación](https://ais-pre-2g5d4v6ep2xqqwnnhdwebn-800822518509.europe-west1.run.app) · [Funcionalidades](#-funcionalidades-principales) · [Tutorial rápido](#-tutorial-paso-a-paso) · [Crea tu propia ruta con IA](#-crea-tu-propia-ruta-con-ia) · [APK Android](#-empaquetado-como-apk-android-sin-barra-de-url) · [Cita académica](#-cita-académica)
+[Funcionalidades](#-funcionalidades-principales) · [Tutorial rápido](#-tutorial-paso-a-paso) · [Crea tu propia ruta con IA](#-crea-tu-propia-ruta-con-ia) · [APK Android](#-empaquetado-como-apk-android-sin-barra-de-url) · [Cita académica](#-cita-académica)
 
 </div>
 
