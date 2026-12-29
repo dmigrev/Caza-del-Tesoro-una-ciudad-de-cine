@@ -4,7 +4,7 @@
 
 # Una ciudad de cine: explora Valladolid mediante una caza del tesoro
 
-**Aplicación web progresiva (PWA) educativa de cazas del tesoro geolocalizadas con mapas en vivo, dossier fotográfico y generador de rutas con inteligencia artificial.**
+**Aplicación web educativa de cazas del tesoro geolocalizadas con mapas en vivo, dossier fotográfico y generador de rutas con inteligencia artificial.**
 
 [![React 19](https://img.shields.io/badge/React-19-262626?style=for-the-badge&logo=react&logoColor=FED560)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-262626?style=for-the-badge&logo=typescript&logoColor=FED560)](https://www.typescriptlang.org/)
@@ -48,21 +48,6 @@ Además de la ruta predeterminada **«Caza del tesoro por Valladolid (2026)»**,
 - **Importación desde Moodle**: soporte directo para archivos `.mbz` (copias de seguridad del módulo *TreasureHunt*), `treasurehunt.xml` y `.geojson`.
 - **Seguimiento en directo y evaluación**: monitor de equipos, revisión y valoración de fotografías enviadas, guía didáctica integrada y exportación de resultados en **CSV** compatible con Moodle.
 - **Ruta global predeterminada** (perfil administrador): opción para marcar una caza como la experiencia predeterminada que se abre desde **Iniciar la caza**.
-
----
-
-## La ruta predeterminada: Valladolid (2026)
-
-| # | Parada | Enfoque didáctico |
-| :-: | :--- | :--- |
-| 1 | **Antigua Casa de Beneficencia (s. XVI)** | Cambio y continuidad en las funciones históricas del edificio |
-| 2 | **Palacio de los Vivero** | Contraste con el pasado y placa de la boda de los Reyes Católicos (1469) |
-| 3 | **Colegio de San Gregorio** | Análisis iconográfico y escultórico de la fachada histórica |
-| 4 | **Escultura «Lo profundo es el aire»** | Diálogo entre patrimonio contemporáneo y entorno histórico |
-| 5 | **Palacio de Pimentel y estatua de Felipe II** | Fuentes primarias, arquitectura palaciega y personajes vinculados |
-| 6 | **Palacio Real** | Usos institucionales a lo largo de la historia de la ciudad |
-| 7 | **Entorno de Fabio Nelli y Palacio de Valverde** | Lectura espacial y orientación hacia el conjunto urbano (incluye reto RV) |
-| 8 | **El Viejo Coso (cierre)** | Síntesis final y cierre del *book* de localizaciones |
 
 ---
 
