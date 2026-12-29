@@ -50,7 +50,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-[#FED560] text-[#262626] text-sm font-medium hover:bg-[#F2C541] transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              Recargar FieldQuest
+              Recargar Caza del tesoro
             </button>
           </div>
         </div>

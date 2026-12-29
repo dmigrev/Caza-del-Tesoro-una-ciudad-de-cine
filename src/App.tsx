@@ -174,7 +174,7 @@ export default function App() {
   const content = !authReady ? (
     <div className="min-h-screen bg-[#FAF7EE] flex items-center justify-center gap-2 text-[#57524A]">
       <Loader2 className="w-5 h-5 animate-spin text-[#7A5900]" />
-      <span className="text-sm">Abriendo FieldQuest…</span>
+      <span className="text-sm">Abriendo Caza del tesoro…</span>
     </div>
   ) : view === 'teacher' && teacher ? (
     <TeacherStudio
