@@ -1,0 +1,406 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedTeacher() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAppAdmin() {
+      return isVerifiedTeacher() && request.auth.token.email == 'diegomiguelrevilla@gmail.com';
+    }
+
+    function huntPath(huntId) {
+      return /databases/$(database)/documents/hunts/$(huntId);
+    }
+
+    function isHuntOwner(huntId) {
+      return isVerifiedTeacher() && exists(huntPath(huntId)) && get(huntPath(huntId)).data.teacherUid == request.auth.uid;
+    }
+
+    function isHuntOwnerAfter(huntId) {
+      return isVerifiedTeacher() && existsAfter(huntPath(huntId)) && getAfter(huntPath(huntId)).data.teacherUid == request.auth.uid;
+    }
+
+    function isHuntActive(huntId) {
+      return exists(huntPath(huntId)) && get(huntPath(huntId)).data.status == 'active';
+    }
+
+    function isValidLatLng(lat, lng) {
+      return lat is number && lat >= -90 && lat <= 90 && lng is number && lng >= -180 && lng <= 180;
+    }
+
+    function isValidDefaultHuntConfig(data) {
+      return data.keys().hasAll(['huntId', 'huntTitle', 'joinCode', 'teacherUid', 'updatedAt'])
+        && data.keys().hasOnly(['huntId', 'huntTitle', 'joinCode', 'teacherUid', 'updatedAt'])
+        && isValidId(data.huntId)
+        && data.huntTitle is string && data.huntTitle.size() >= 1 && data.huntTitle.size() <= 120
+        && isValidJoinCode(data.joinCode)
+        && isValidId(data.teacherUid)
+        && data.teacherUid == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJoinCodeDoc(data) {
+      return data.keys().hasAll(['code', 'huntId', 'teacherUid', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'huntId', 'teacherUid', 'isActive', 'updatedAt'])
+        && isValidJoinCode(data.code)
+        && isValidId(data.huntId)
+        && isValidId(data.teacherUid)
+        && data.teacherUid == request.auth.uid
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHunt(data) {
+      return data.keys().hasAll([
+          'teacherUid', 'teacherName', 'title', 'description', 'cityName',
+          'joinCode', 'status', 'centerLat', 'centerLng', 'allowManualCheckIn',
+          'advanceOnPhotoSubmit', 'totalStages', 'sourceType', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'teacherUid', 'teacherName', 'title', 'description', 'cityName',
+          'joinCode', 'status', 'centerLat', 'centerLng', 'allowManualCheckIn',
+          'advanceOnPhotoSubmit', 'totalStages', 'sourceType', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.teacherUid)
+        && data.teacherUid == request.auth.uid
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 100
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.description is string && data.description.size() <= 1000
+        && data.cityName is string && data.cityName.size() <= 80
+        && isValidJoinCode(data.joinCode)
+        && data.status in ['draft', 'active', 'closed']
+        && isValidLatLng(data.centerLat, data.centerLng)
+        && data.allowManualCheckIn is bool
+        && data.advanceOnPhotoSubmit is bool
+        && data.totalStages is int && data.totalStages >= 0 && data.totalStages <= 100
+        && data.sourceType in ['manual', 'moodle_import', 'sample']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStage(data) {
+      return data.keys().hasAll([
+          'order', 'title', 'clue', 'hint', 'lat', 'lng', 'radiusMeters',
+          'polygonWkt', 'points', 'taskType', 'photoPrompt', 'mcqQuestion',
+          'mcqOptions', 'mcqCorrectIndex', 'mcqExplanation', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'order', 'title', 'clue', 'hint', 'lat', 'lng', 'radiusMeters',
+          'polygonWkt', 'points', 'taskType', 'photoPrompt', 'mcqQuestion',
+          'mcqOptions', 'mcqCorrectIndex', 'mcqExplanation',
+          'clueImageIds', 'clueImageUrls', 'updatedAt'
+        ])
+        && data.order is int && data.order >= 0 && data.order <= 100
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.clue is string && data.clue.size() <= 2000
+        && data.hint is string && data.hint.size() <= 600
+        && isValidLatLng(data.lat, data.lng)
+        && data.radiusMeters is int && data.radiusMeters >= 10 && data.radiusMeters <= 1000
+        && data.polygonWkt is string && data.polygonWkt.size() <= 6000
+        && data.points is int && data.points >= 0 && data.points <= 1000
+        && data.taskType in ['checkin', 'mcq', 'photo', 'mcq_and_photo']
+        && data.photoPrompt is string && data.photoPrompt.size() <= 500
+        && data.mcqQuestion is string && data.mcqQuestion.size() <= 800
+        && data.mcqOptions is list && data.mcqOptions.size() <= 8
+        && (data.mcqOptions.size() == 0 || data.mcqOptions[0] is string)
+        && data.mcqCorrectIndex is int && data.mcqCorrectIndex >= -1 && data.mcqCorrectIndex <= 7
+        && data.mcqExplanation is string && data.mcqExplanation.size() <= 600
+        && (!('clueImageIds' in data) || (data.clueImageIds is list && data.clueImageIds.size() <= 6 && (data.clueImageIds.size() == 0 || data.clueImageIds[0] is string)))
+        && (!('clueImageUrls' in data) || (data.clueImageUrls is list && data.clueImageUrls.size() <= 6 && (data.clueImageUrls.size() == 0 || data.clueImageUrls[0] is string)))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStageMedia(data) {
+      return data.keys().hasAll(['huntId', 'stageId', 'dataUrl', 'caption', 'width', 'height', 'createdAt'])
+        && data.keys().hasOnly(['huntId', 'stageId', 'dataUrl', 'caption', 'width', 'height', 'createdAt'])
+        && isValidId(data.huntId)
+        && isValidId(data.stageId)
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 20
+        && data.dataUrl.size() <= 350000
+        && data.dataUrl.matches('^data:image/(jpeg|jpg|webp|png);base64,.*$')
+        && data.caption is string && data.caption.size() <= 200
+        && data.width is int && data.width >= 1 && data.width <= 2000
+        && data.height is int && data.height >= 1 && data.height <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll([
+          'huntId', 'name', 'sessionToken', 'currentStageIndex', 'completedStageIds',
+          'score', 'pendingReviews', 'lastKnownDistanceM', 'lastLat', 'lastLng',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'huntId', 'name', 'sessionToken', 'currentStageIndex', 'completedStageIds',
+          'score', 'pendingReviews', 'lastKnownDistanceM', 'lastLat', 'lastLng',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.huntId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && isValidId(data.sessionToken) && data.sessionToken.size() >= 8 && data.sessionToken.size() <= 64
+        && data.currentStageIndex is int && data.currentStageIndex >= 0 && data.currentStageIndex <= 100
+        && data.completedStageIds is list && data.completedStageIds.size() <= 100
+        && (data.completedStageIds.size() == 0 || data.completedStageIds[0] is string)
+        && data.score is int && data.score >= 0 && data.score <= 100000
+        && data.pendingReviews is int && data.pendingReviews >= 0 && data.pendingReviews <= 100
+        && data.lastKnownDistanceM is int && data.lastKnownDistanceM >= -1 && data.lastKnownDistanceM <= 20000000
+        && isValidLatLng(data.lastLat, data.lastLng)
+        && data.status in ['playing', 'finished']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'huntId', 'teamId', 'teamName', 'stageId', 'stageTitle', 'stageOrder',
+          'type', 'checkInMethod', 'distanceMeters', 'selectedOptionIndex', 'isCorrect',
+          'hasPhoto', 'photoId', 'photoCaption', 'pointsAwarded', 'maxPoints',
+          'reviewStatus', 'teacherFeedback', 'submittedAt'
+        ])
+        && data.keys().hasOnly([
+          'huntId', 'teamId', 'teamName', 'stageId', 'stageTitle', 'stageOrder',
+          'type', 'checkInMethod', 'distanceMeters', 'selectedOptionIndex', 'isCorrect',
+          'hasPhoto', 'photoId', 'photoCaption', 'pointsAwarded', 'maxPoints',
+          'reviewStatus', 'teacherFeedback', 'submittedAt', 'reviewedAt'
+        ])
+        && isValidId(data.huntId)
+        && isValidId(data.teamId)
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60
+        && isValidId(data.stageId)
+        && data.stageTitle is string && data.stageTitle.size() >= 1 && data.stageTitle.size() <= 120
+        && data.stageOrder is int && data.stageOrder >= 0 && data.stageOrder <= 100
+        && data.type in ['checkin', 'mcq', 'photo', 'mcq_and_photo']
+        && data.checkInMethod in ['gps', 'manual']
+        && data.distanceMeters is int && data.distanceMeters >= -1 && data.distanceMeters <= 20000000
+        && data.selectedOptionIndex is int && data.selectedOptionIndex >= -1 && data.selectedOptionIndex <= 7
+        && data.isCorrect is bool
+        && data.hasPhoto is bool
+        && data.photoId is string && data.photoId.size() <= 128
+        && data.photoCaption is string && data.photoCaption.size() <= 300
+        && data.pointsAwarded is int && data.pointsAwarded >= 0 && data.pointsAwarded <= 1000
+        && data.maxPoints is int && data.maxPoints >= 0 && data.maxPoints <= 1000
+        && data.reviewStatus in ['pending', 'approved', 'retry_requested']
+        && data.teacherFeedback is string && data.teacherFeedback.size() <= 500
+        && data.submittedAt is timestamp
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp);
+    }
+
+    function isValidPhoto(data) {
+      return data.keys().hasAll(['huntId', 'teamId', 'stageId', 'dataUrl', 'width', 'height', 'createdAt'])
+        && data.keys().hasOnly(['huntId', 'teamId', 'stageId', 'dataUrl', 'width', 'height', 'createdAt'])
+        && isValidId(data.huntId)
+        && isValidId(data.teamId)
+        && isValidId(data.stageId)
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 20
+        && data.dataUrl.size() <= 350000
+        && data.dataUrl.matches('^data:image/(jpeg|jpg|webp|png);base64,.*$')
+        && data.width is int && data.width >= 1 && data.width <= 2000
+        && data.height is int && data.height >= 1 && data.height <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    // Public singleton configuration for the default guest hunt (no listing)
+    match /appConfig/{configId} {
+      allow get: if configId == 'defaultHunt';
+      allow list: if false;
+      allow create, update: if configId == 'defaultHunt'
+        && isAppAdmin()
+        && isValidDefaultHuntConfig(incoming())
+        && isHuntOwnerAfter(incoming().huntId)
+        && incoming().updatedAt == request.time;
+      allow delete: if configId == 'defaultHunt' && isAppAdmin();
+    }
+
+    // Exact join-code lookup (no public listing)
+    match /joinCodes/{code} {
+      allow get: if isValidJoinCode(code);
+      allow list: if isVerifiedTeacher() && existing().teacherUid == request.auth.uid;
+      allow create: if isVerifiedTeacher()
+        && isValidJoinCode(code)
+        && isValidJoinCodeDoc(incoming())
+        && incoming().code == code
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedTeacher()
+        && isValidJoinCode(code)
+        && isValidJoinCodeDoc(incoming())
+        && existing().teacherUid == request.auth.uid
+        && incoming().huntId == existing().huntId
+        && incoming().code == existing().code
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedTeacher()
+        && isValidJoinCode(code)
+        && existing().teacherUid == request.auth.uid;
+    }
+
+    // Treasure Hunts
+    match /hunts/{huntId} {
+      allow get: if isValidId(huntId) && (
+        existing().status == 'active'
+        || (isVerifiedTeacher() && existing().teacherUid == request.auth.uid)
+      );
+      allow list: if isVerifiedTeacher() && existing().teacherUid == request.auth.uid;
+      allow create: if isVerifiedTeacher()
+        && isValidId(huntId)
+        && isValidHunt(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedTeacher()
+        && isValidId(huntId)
+        && isValidHunt(incoming())
+        && existing().teacherUid == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().teacherUid == existing().teacherUid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'cityName', 'status', 'centerLat', 'centerLng',
+          'allowManualCheckIn', 'advanceOnPhotoSubmit', 'totalStages', 'updatedAt'
+        ])
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedTeacher()
+        && isValidId(huntId)
+        && existing().teacherUid == request.auth.uid;
+
+      // Stages subcollection
+      match /stages/{stageId} {
+        allow get: if isValidId(huntId) && isValidId(stageId) && (isHuntActive(huntId) || isHuntOwner(huntId));
+        allow list: if isHuntActive(huntId) || isHuntOwner(huntId);
+        allow create: if isValidId(huntId)
+          && isValidId(stageId)
+          && isValidStage(incoming())
+          && (isHuntOwner(huntId) || isHuntOwnerAfter(huntId))
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(huntId)
+          && isValidId(stageId)
+          && isValidStage(incoming())
+          && isHuntOwner(huntId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'title', 'clue', 'hint', 'lat', 'lng', 'radiusMeters',
+            'polygonWkt', 'points', 'taskType', 'photoPrompt', 'mcqQuestion',
+            'mcqOptions', 'mcqCorrectIndex', 'mcqExplanation',
+            'clueImageIds', 'clueImageUrls', 'updatedAt'
+          ])
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(huntId) && isValidId(stageId) && isHuntOwner(huntId);
+      }
+
+      // Teacher-uploaded or Moodle-imported stage clue images
+      match /stageMedia/{mediaId} {
+        allow get: if isValidId(huntId) && isValidId(mediaId) && (isHuntActive(huntId) || isHuntOwner(huntId));
+        allow create: if isValidId(huntId)
+          && isValidId(mediaId)
+          && isValidStageMedia(incoming())
+          && incoming().huntId == huntId
+          && (isHuntOwner(huntId) || isHuntOwnerAfter(huntId))
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(huntId) && isValidId(mediaId) && isHuntOwner(huntId);
+      }
+
+      // Student Teams subcollection (join-by-code play without requiring student login)
+      match /teams/{teamId} {
+        allow get: if isValidId(huntId) && isValidId(teamId) && (isHuntActive(huntId) || isHuntOwner(huntId));
+        allow list: if isHuntOwner(huntId);
+        allow create: if isValidId(huntId)
+          && isValidId(teamId)
+          && isValidTeam(incoming())
+          && incoming().huntId == huntId
+          && incoming().currentStageIndex == 0
+          && incoming().score == 0
+          && incoming().pendingReviews == 0
+          && incoming().status == 'playing'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isHuntActive(huntId);
+        allow update: if isValidId(huntId)
+          && isValidId(teamId)
+          && isValidTeam(incoming())
+          && incoming().huntId == existing().huntId
+          && incoming().createdAt == existing().createdAt
+          && incoming().sessionToken == existing().sessionToken
+          && incoming().updatedAt == request.time
+          && (
+            (isHuntOwner(huntId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'score', 'pendingReviews', 'currentStageIndex', 'completedStageIds', 'status', 'updatedAt'
+              ]))
+            || (isHuntActive(huntId)
+              && incoming().name == existing().name
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'currentStageIndex', 'completedStageIds', 'score', 'pendingReviews',
+                'lastKnownDistanceM', 'lastLat', 'lastLng', 'status', 'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(huntId) && isValidId(teamId) && isHuntOwner(huntId);
+      }
+
+      // Stage submissions subcollection
+      match /submissions/{submissionId} {
+        allow get: if isValidId(huntId) && isValidId(submissionId) && (isHuntOwner(huntId) || isHuntActive(huntId));
+        allow list: if isHuntOwner(huntId) || (isHuntActive(huntId) && existing().huntId == huntId);
+        allow create: if isValidId(huntId)
+          && isValidId(submissionId)
+          && isValidSubmission(incoming())
+          && incoming().huntId == huntId
+          && incoming().teacherFeedback == ''
+          && incoming().submittedAt == request.time
+          && (!incoming().hasPhoto || incoming().reviewStatus == 'pending')
+          && isHuntActive(huntId)
+          && exists(/databases/$(database)/documents/hunts/$(huntId)/teams/$(incoming().teamId))
+          && exists(/databases/$(database)/documents/hunts/$(huntId)/stages/$(incoming().stageId));
+        allow update: if isValidId(huntId)
+          && isValidId(submissionId)
+          && isValidSubmission(incoming())
+          && isHuntOwner(huntId)
+          && incoming().huntId == existing().huntId
+          && incoming().teamId == existing().teamId
+          && incoming().stageId == existing().stageId
+          && incoming().submittedAt == existing().submittedAt
+          && (!('reviewedAt' in incoming()) || incoming().reviewedAt == request.time)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'reviewStatus', 'pointsAwarded', 'teacherFeedback', 'reviewedAt'
+          ]);
+        allow delete: if isValidId(huntId) && isValidId(submissionId) && isHuntOwner(huntId);
+      }
+
+      // Isolated photo payloads subcollection (no list allowed)
+      match /photos/{photoId} {
+        allow get: if isValidId(huntId) && isValidId(photoId) && (isHuntOwner(huntId) || isHuntActive(huntId));
+        allow create: if isValidId(huntId)
+          && isValidId(photoId)
+          && isValidPhoto(incoming())
+          && incoming().huntId == huntId
+          && incoming().createdAt == request.time
+          && isHuntActive(huntId)
+          && exists(/databases/$(database)/documents/hunts/$(huntId)/teams/$(incoming().teamId));
+        allow delete: if isValidId(huntId) && isValidId(photoId) && isHuntOwner(huntId);
+      }
+    }
+  }
+}

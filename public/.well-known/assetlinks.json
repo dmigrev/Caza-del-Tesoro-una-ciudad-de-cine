@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "studio.ai.caza_del_tesoro_una_ciudad_de_cine.twa",
+      "sha256_cert_fingerprints": [
+        "19:91:3E:4D:2A:BA:2A:38:A1:DE:4D:24:FC:4B:51:EF:EB:73:5B:D5:58:0C:38:14:DD:02:C4:62:66:AE:96:E3"
+      ]
+    }
+  }
+]

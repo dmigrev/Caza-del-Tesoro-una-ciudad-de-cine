@@ -1,0 +1,6 @@
+{
+  "name": "FieldQuest",
+  "description": "Una ciudad de cine: explora Valladolid mediante una caza del tesoro educativa geolocalizada para aprender Historia en el entorno local, con soporte para crear o importar actividades de Moodle.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

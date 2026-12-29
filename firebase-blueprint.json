@@ -1,0 +1,492 @@
+{
+  "entities": {
+    "JoinCode": {
+      "title": "JoinCode",
+      "description": "Maps a 6-character uppercase hunt join code to a hunt document without allowing full hunt listing.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "huntId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "teacherUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "huntId", "teacherUid", "isActive", "updatedAt"]
+    },
+    "Hunt": {
+      "title": "Hunt",
+      "description": "Educational geolocalized treasure hunt authored by a teacher.",
+      "type": "object",
+      "properties": {
+        "teacherUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "cityName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "joinCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "active", "closed"]
+        },
+        "centerLat": {
+          "type": "number"
+        },
+        "centerLng": {
+          "type": "number"
+        },
+        "allowManualCheckIn": {
+          "type": "boolean"
+        },
+        "advanceOnPhotoSubmit": {
+          "type": "boolean"
+        },
+        "totalStages": {
+          "type": "integer"
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["manual", "moodle_import", "sample"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "teacherUid",
+        "teacherName",
+        "title",
+        "description",
+        "cityName",
+        "joinCode",
+        "status",
+        "centerLat",
+        "centerLng",
+        "allowManualCheckIn",
+        "advanceOnPhotoSubmit",
+        "totalStages",
+        "sourceType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Stage": {
+      "title": "Stage",
+      "description": "Ordered checkpoint in a treasure hunt with geofence coordinates, clue, and task configuration.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "clue": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "radiusMeters": {
+          "type": "integer"
+        },
+        "polygonWkt": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "points": {
+          "type": "integer"
+        },
+        "taskType": {
+          "type": "string",
+          "enum": ["checkin", "mcq", "photo", "mcq_and_photo"]
+        },
+        "photoPrompt": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "mcqQuestion": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "mcqOptions": {
+          "type": "array"
+        },
+        "mcqCorrectIndex": {
+          "type": "integer"
+        },
+        "mcqExplanation": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "order",
+        "title",
+        "clue",
+        "hint",
+        "lat",
+        "lng",
+        "radiusMeters",
+        "polygonWkt",
+        "points",
+        "taskType",
+        "photoPrompt",
+        "mcqQuestion",
+        "mcqOptions",
+        "mcqCorrectIndex",
+        "mcqExplanation",
+        "updatedAt"
+      ]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Compact student team progress document synced live to the teacher monitor.",
+      "type": "object",
+      "properties": {
+        "huntId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "sessionToken": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "currentStageIndex": {
+          "type": "integer"
+        },
+        "completedStageIds": {
+          "type": "array"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "pendingReviews": {
+          "type": "integer"
+        },
+        "lastKnownDistanceM": {
+          "type": "integer"
+        },
+        "lastLat": {
+          "type": "number"
+        },
+        "lastLng": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["playing", "finished"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "huntId",
+        "name",
+        "sessionToken",
+        "currentStageIndex",
+        "completedStageIds",
+        "score",
+        "pendingReviews",
+        "lastKnownDistanceM",
+        "lastLat",
+        "lastLng",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Individual stage task submission (check-in, MCQ attempt, or photo challenge) for teacher review.",
+      "type": "object",
+      "properties": {
+        "huntId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "stageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "stageTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "stageOrder": {
+          "type": "integer"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["checkin", "mcq", "photo", "mcq_and_photo"]
+        },
+        "checkInMethod": {
+          "type": "string",
+          "enum": ["gps", "manual"]
+        },
+        "distanceMeters": {
+          "type": "integer"
+        },
+        "selectedOptionIndex": {
+          "type": "integer"
+        },
+        "isCorrect": {
+          "type": "boolean"
+        },
+        "hasPhoto": {
+          "type": "boolean"
+        },
+        "photoId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "photoCaption": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "pointsAwarded": {
+          "type": "integer"
+        },
+        "maxPoints": {
+          "type": "integer"
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["pending", "approved", "retry_requested"]
+        },
+        "teacherFeedback": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "huntId",
+        "teamId",
+        "teamName",
+        "stageId",
+        "stageTitle",
+        "stageOrder",
+        "type",
+        "checkInMethod",
+        "distanceMeters",
+        "selectedOptionIndex",
+        "isCorrect",
+        "hasPhoto",
+        "photoId",
+        "photoCaption",
+        "pointsAwarded",
+        "maxPoints",
+        "reviewStatus",
+        "teacherFeedback",
+        "submittedAt"
+      ]
+    },
+    "SubmissionPhoto": {
+      "title": "SubmissionPhoto",
+      "description": "Isolated compressed JPEG photo document attached to a submission to keep live progress queries lightweight.",
+      "type": "object",
+      "properties": {
+        "huntId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "stageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 350000
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["huntId", "teamId", "stageId", "dataUrl", "width", "height", "createdAt"]
+    },
+    "DefaultHuntConfig": {
+      "title": "DefaultHuntConfig",
+      "description": "Public singleton configuration pointing guest users to the teacher-selected default treasure hunt.",
+      "type": "object",
+      "properties": {
+        "huntId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "huntTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "joinCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "teacherUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["huntId", "huntTitle", "joinCode", "teacherUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/joinCodes/{code}": {
+      "schema": { "$ref": "#/entities/JoinCode" },
+      "description": "Public exact-key lookup mapping a 6-char hunt join code to huntId."
+    },
+    "/hunts/{huntId}": {
+      "schema": { "$ref": "#/entities/Hunt" },
+      "description": "Teacher-owned treasure hunts."
+    },
+    "/hunts/{huntId}/stages/{stageId}": {
+      "schema": { "$ref": "#/entities/Stage" },
+      "description": "Ordered route stages for a hunt."
+    },
+    "/hunts/{huntId}/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Live compact progress per student team."
+    },
+    "/hunts/{huntId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "MCQ answers, check-ins, and photo submission metadata."
+    },
+    "/hunts/{huntId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/SubmissionPhoto" },
+      "description": "On-demand compressed JPEG payloads isolated from list queries."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/DefaultHuntConfig" },
+      "description": "Singleton public configuration doc (defaultHunt) specifying the hunt launched for guests."
+    }
+  }
+}
