@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="./docs/screenshots/banner.jpg" alt="Una ciudad de cine — Caza del tesoro geolocalizada por Valladolid" width="100%" />
+<img src="./docs/screenshots/banner.jpg" alt="Caza del tesoro: una ciudad de cine" width="100%" />
 
-# Una ciudad de cine: explora Valladolid mediante una caza del tesoro
+# Caza del tesoro: una ciudad de cine
 
 **Aplicación web educativa de cazas del tesoro geolocalizadas con mapas en vivo, dossier fotográfico y generador de rutas con inteligencia artificial.**
 
@@ -22,7 +22,7 @@
 
 ## Acerca del proyecto
 
-**«Una ciudad de cine: explora Valladolid mediante una caza del tesoro»** es una experiencia didáctica móvil diseñada para el aprendizaje del patrimonio histórico y urbano mediante la investigación sobre el terreno.
+**«Caza del tesoro: una ciudad de cine»** es una experiencia didáctica móvil diseñada para el aprendizaje del patrimonio histórico y urbano mediante la investigación sobre el terreno.
 
 En la propuesta narrativa original, el alumnado asume el papel de un **equipo técnico de la Valladolid Movie Commission** (grupos de 4 estudiantes) encargado de elaborar un *book* visual con fotografías y datos históricos verificados de 8 enclaves del centro histórico de Valladolid para proponer localizaciones de una película histórica.
 
