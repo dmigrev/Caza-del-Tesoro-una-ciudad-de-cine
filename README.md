@@ -76,8 +76,6 @@ Además de la ruta predeterminada **«Caza del tesoro por Valladolid (2026)»**,
   </tr>
 </table>
 
-> **Consejo para completar la galería:** puedes añadir capturas reales de tu teléfono en `docs/screenshots/` (por ejemplo `plano-movil.png`, `dossier.png`, `panel-profesor.png`) y enlazarlas aquí con el mismo formato Markdown.
-
 ---
 
 ## Tutorial paso a paso
