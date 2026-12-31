@@ -1,9 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
+  Copy,
+  FileJson,
   Loader2,
   MapPin,
   RefreshCw,
@@ -106,6 +111,270 @@ const QUICK_INSTRUCTION_CHIPS = [
   'Céntralo en un radio de paseo corto',
 ];
 
+const DAILY_LIMIT_DEFAULT = 2;
+
+interface DailyQuotaInfo {
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  unlimited?: boolean;
+  isAdmin?: boolean;
+  dateKey: string;
+  timeZone: string;
+}
+
+interface ExternalPromptParams {
+  city: string;
+  area: string;
+  stageCount: number;
+  gradeLevel: string;
+  subject: string;
+  theme: string;
+  duration: string;
+  taskPreference: TaskPreference;
+  tone: string;
+  allowManualCheckIn: boolean;
+  instructions: string;
+}
+
+const TASK_RULE_MAP: Record<TaskPreference, string> = {
+  mixed: 'Combina de forma equilibrada etapas "mcq", "photo", "mcq_and_photo" y como máximo una etapa "checkin".',
+  checkin: 'Todas las etapas deben tener taskType "checkin".',
+  mcq: 'Todas las etapas deben tener taskType "mcq" con 4 opciones plausibles.',
+  photo: 'Todas las etapas deben tener taskType "photo" con una consigna fotográfica observable en el lugar.',
+  mcq_and_photo: 'Todas las etapas deben tener taskType "mcq_and_photo" con pregunta tipo test de 4 opciones y reto fotográfico.',
+};
+
+function buildExternalJsonTemplate(params: ExternalPromptParams): string {
+  const defaultTask: StageTaskType =
+    params.taskPreference === 'mixed' ? 'mcq_and_photo' : params.taskPreference;
+  const hasMcq = defaultTask === 'mcq' || defaultTask === 'mcq_and_photo';
+  const hasPhoto = defaultTask === 'photo' || defaultTask === 'mcq_and_photo';
+  const cityLabel = params.city.trim() || 'Valladolid';
+
+  const sampleStages = Array.from({ length: Math.min(Math.max(params.stageCount, 2), 12) }, (_, idx) => ({
+    title: `Nombre real de la parada ${idx + 1}`,
+    clue: `Pista narrativa y didáctica hacia la parada ${idx + 1} (sin revelar directamente la respuesta).`,
+    hint: 'Ayuda breve opcional para localizar el lugar.',
+    lat: 41.6523,
+    lng: -4.7245,
+    radiusMeters: 45,
+    points: 100,
+    taskType: defaultTask,
+    photoPrompt: hasPhoto
+      ? 'Instrucción clara de la fotografía observable desde la vía pública.'
+      : '',
+    mcqQuestion: hasMcq ? 'Pregunta tipo test adaptada al nivel educativo.' : '',
+    mcqOptions: hasMcq ? ['Opción A', 'Opción B', 'Opción C', 'Opción D'] : [],
+    mcqCorrectIndex: hasMcq ? 0 : -1,
+    mcqExplanation: hasMcq ? 'Explicación didáctica breve tras responder.' : '',
+  }));
+
+  return JSON.stringify(
+    {
+      title: params.theme.trim()
+        ? `${params.theme.trim()} · ${cityLabel}`
+        : `Caza del tesoro por ${cityLabel}`,
+      description: `Misión educativa de ${params.subject} para ${params.gradeLevel} en ${cityLabel}.`,
+      cityName: cityLabel,
+      stages: sampleStages,
+    },
+    null,
+    2
+  );
+}
+
+function buildExternalPromptWithJson(params: ExternalPromptParams): string {
+  const cityLabel = params.city.trim() || 'Valladolid';
+  const lines = [
+    'Eres un especialista en diseño de cazas del tesoro educativas geolocalizadas en español de España (castellano).',
+    'Diseña una ruta real, coherente, segura y caminable en exteriores usando únicamente lugares públicos, plazas, monumentos o edificios emblemáticos reales.',
+    '',
+    'Parámetros de la actividad:',
+    `- Ciudad / localidad: ${cityLabel}`,
+    params.area.trim() ? `- Zona o barrio preferente: ${params.area.trim()}` : null,
+    `- Número exacto de etapas: ${params.stageCount}`,
+    `- Curso / nivel educativo: ${params.gradeLevel}`,
+    `- Materia o enfoque curricular: ${params.subject}`,
+    params.theme.trim() ? `- Temática o hilo conductor: ${params.theme.trim()}` : null,
+    `- Duración aproximada: ${params.duration}`,
+    `- Tono narrativo: ${params.tone}`,
+    `- Tipo de pruebas: ${TASK_RULE_MAP[params.taskPreference]}`,
+    params.instructions.trim()
+      ? `\nInstrucciones adicionales del docente:\n${params.instructions.trim()}`
+      : null,
+    '',
+    'Requisitos de formato:',
+    '- Responde ÚNICAMENTE con un objeto JSON válido (sin texto adicional antes ni después).',
+    '- No incluyas numeración delante del campo "title" de cada etapa.',
+    '- Usa coordenadas decimales reales (lat, lng) lo más precisas posibles.',
+    '- "radiusMeters": entero entre 30 y 100. "points": entero entre 50 y 200.',
+    '- "taskType": uno de "checkin", "mcq", "photo", "mcq_and_photo".',
+    '- Si no hay pregunta tipo test, deja "mcqQuestion": "", "mcqOptions": [], "mcqCorrectIndex": -1, "mcqExplanation": "".',
+    '- Si no hay foto, deja "photoPrompt": "".',
+    '',
+    'Estructura JSON exacta que debes devolver:',
+    buildExternalJsonTemplate({ ...params, stageCount: Math.min(params.stageCount, 2) }),
+  ].filter((line): line is string => line !== null);
+
+  return lines.join('\n');
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function clampStr(val: unknown, max: number, fallback = ''): string {
+  return (typeof val === 'string' ? val.trim() : fallback).slice(0, max);
+}
+
+function clampNum(val: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function isStageTaskType(v: unknown): v is StageTaskType {
+  return v === 'checkin' || v === 'mcq' || v === 'photo' || v === 'mcq_and_photo';
+}
+
+function parseExternalHuntJson(
+  rawText: string,
+  fallbackCity: string,
+  allowManualCheckIn: boolean
+): GeneratedHuntDraft {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  if (!cleaned) {
+    throw new Error('Pega primero el contenido JSON generado.');
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new Error(
+      'El texto pegado no es un JSON válido. Asegúrate de copiar desde «{» hasta «}» sin texto adicional.'
+    );
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('El JSON debe ser un objeto con los datos de la caza y un array "stages".');
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const rawStages = Array.isArray(obj.stages) ? obj.stages : [];
+  if (rawStages.length === 0) {
+    throw new Error('El JSON no contiene ninguna etapa en el campo "stages".');
+  }
+
+  const stages: GeneratedStageDraft[] = rawStages.slice(0, 12).map((item, idx) => {
+    const s = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    let taskType: StageTaskType = isStageTaskType(s.taskType) ? s.taskType : 'mcq';
+    const hasMcq = taskType === 'mcq' || taskType === 'mcq_and_photo';
+    const hasPhoto = taskType === 'photo' || taskType === 'mcq_and_photo';
+
+    const rawOptions = Array.isArray(s.mcqOptions)
+      ? s.mcqOptions
+          .map((o) => clampStr(o, 180))
+          .filter(Boolean)
+          .slice(0, 5)
+      : [];
+
+    let mcqOptions: string[] = [];
+    let mcqCorrectIndex = -1;
+    let mcqQuestion = '';
+    let mcqExplanation = '';
+
+    if (hasMcq) {
+      mcqQuestion = clampStr(s.mcqQuestion, 800, '¿Qué destaca en este lugar?');
+      if (rawOptions.length >= 2) {
+        mcqOptions = rawOptions;
+        mcqCorrectIndex = Math.round(clampNum(s.mcqCorrectIndex, 0, mcqOptions.length - 1, 0));
+        mcqExplanation = clampStr(s.mcqExplanation, 600);
+      } else {
+        taskType = hasPhoto ? 'photo' : 'checkin';
+        mcqQuestion = '';
+      }
+    }
+
+    const photoPrompt =
+      taskType === 'photo' || taskType === 'mcq_and_photo'
+        ? clampStr(
+            s.photoPrompt,
+            500,
+            'Haz una fotografía clara que muestre el elemento principal de esta parada.'
+          )
+        : '';
+
+    const lat = Number(clampNum(s.lat, -90, 90, 41.6523).toFixed(6));
+    const lng = Number(clampNum(s.lng, -180, 180, -4.7245).toFixed(6));
+
+    return {
+      tempId: `json_${Date.now()}_${idx}`,
+      title: clampStr(s.title, 120, `Parada ${idx + 1}`),
+      clue: clampStr(s.clue, 2000, `Dirígete a la parada ${idx + 1}.`),
+      hint: clampStr(s.hint, 600),
+      lat,
+      lng,
+      radiusMeters: Math.round(clampNum(s.radiusMeters, 20, 300, 45)),
+      points: Math.round(clampNum(s.points, 10, 500, 100)),
+      taskType,
+      photoPrompt,
+      mcqQuestion,
+      mcqOptions,
+      mcqCorrectIndex,
+      mcqExplanation,
+    };
+  });
+
+  const centerLat = Number(
+    (stages.reduce((acc, st) => acc + st.lat, 0) / stages.length).toFixed(6)
+  );
+  const centerLng = Number(
+    (stages.reduce((acc, st) => acc + st.lng, 0) / stages.length).toFixed(6)
+  );
+
+  return {
+    title: clampStr(obj.title, 120, `Ruta por ${fallbackCity}`),
+    description: clampStr(
+      obj.description,
+      1000,
+      `Caza del tesoro educativa por ${fallbackCity}.`
+    ),
+    cityName: clampStr(obj.cityName, 80, fallbackCity),
+    centerLat,
+    centerLng,
+    allowManualCheckIn,
+    stages,
+  };
+}
+
 export const AIHuntGenerator: React.FC<AIHuntGeneratorProps> = ({
   user,
   onCancel,
@@ -124,12 +393,133 @@ export const AIHuntGenerator: React.FC<AIHuntGeneratorProps> = ({
   const [allowManualCheckIn, setAllowManualCheckIn] = useState(true);
   const [instructions, setInstructions] = useState('');
 
-  // Generation & saving state
+  // Generation, quota & saving state
   const [generating, setGenerating] = useState(false);
   const [savingMode, setSavingMode] = useState<'draft' | 'active' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<GeneratedHuntDraft | null>(null);
   const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
+  const [quota, setQuota] = useState<DailyQuotaInfo | null>(null);
+  const [copiedKind, setCopiedKind] = useState<'json' | 'prompt' | null>(null);
+  const [showJsonImport, setShowJsonImport] = useState(false);
+  const [pastedJson, setPastedJson] = useState('');
+
+  const isUnlimited = quota?.unlimited === true;
+  const quotaExhausted = quota !== null && !isUnlimited && (quota.remaining ?? 0) <= 0;
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch('/api/ai/quota', {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { quota?: DailyQuotaInfo };
+        if (!cancelled && data.quota) {
+          setQuota(data.quota);
+        }
+      } catch {
+        // Ignore transient quota preview failure; server enforces on submit.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const currentPromptParams: ExternalPromptParams = useMemo(
+    () => ({
+      city,
+      area,
+      stageCount,
+      gradeLevel,
+      subject,
+      theme,
+      duration,
+      taskPreference,
+      tone,
+      allowManualCheckIn,
+      instructions,
+    }),
+    [
+      city,
+      area,
+      stageCount,
+      gradeLevel,
+      subject,
+      theme,
+      duration,
+      taskPreference,
+      tone,
+      allowManualCheckIn,
+      instructions,
+    ]
+  );
+
+  const handleCopyJson = async () => {
+    const jsonText = preview
+      ? JSON.stringify(
+          {
+            title: preview.title,
+            description: preview.description,
+            cityName: preview.cityName,
+            stages: preview.stages.map((s) => ({
+              title: s.title,
+              clue: s.clue,
+              hint: s.hint,
+              lat: s.lat,
+              lng: s.lng,
+              radiusMeters: s.radiusMeters,
+              points: s.points,
+              taskType: s.taskType,
+              photoPrompt: s.photoPrompt,
+              mcqQuestion: s.mcqQuestion,
+              mcqOptions: s.mcqOptions,
+              mcqCorrectIndex: s.mcqCorrectIndex,
+              mcqExplanation: s.mcqExplanation,
+            })),
+          },
+          null,
+          2
+        )
+      : buildExternalJsonTemplate(currentPromptParams);
+    const ok = await copyTextToClipboard(jsonText);
+    if (ok) {
+      setCopiedKind('json');
+      window.setTimeout(() => setCopiedKind((prev) => (prev === 'json' ? null : prev)), 2500);
+    } else {
+      setError('No se pudo copiar automáticamente al portapapeles.');
+    }
+  };
+
+  const handleCopyPrompt = async () => {
+    const promptText = buildExternalPromptWithJson(currentPromptParams);
+    const ok = await copyTextToClipboard(promptText);
+    if (ok) {
+      setCopiedKind('prompt');
+      window.setTimeout(() => setCopiedKind((prev) => (prev === 'prompt' ? null : prev)), 2500);
+    } else {
+      setError('No se pudo copiar automáticamente al portapapeles.');
+    }
+  };
+
+  const handleLoadPastedJson = () => {
+    setError(null);
+    try {
+      const draft = parseExternalHuntJson(
+        pastedJson,
+        city.trim() || 'Valladolid',
+        allowManualCheckIn
+      );
+      setPreview(draft);
+      setSelectedStageId(draft.stages[0]?.tempId ?? null);
+      setShowJsonImport(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo leer el JSON pegado.');
+    }
+  };
 
   const mapStages = useMemo<FieldMapStage[]>(() => {
     if (!preview) return [];
@@ -193,14 +583,32 @@ export const AIHuntGenerator: React.FC<AIHuntGeneratorProps> = ({
         }),
       });
 
-      let payload: { hunt?: Omit<GeneratedHuntDraft, 'stages'> & { stages: Omit<GeneratedStageDraft, 'tempId'>[] }; error?: string } = {};
+      let payload: {
+        hunt?: Omit<GeneratedHuntDraft, 'stages'> & {
+          stages: Omit<GeneratedStageDraft, 'tempId'>[];
+        };
+        quota?: DailyQuotaInfo;
+        code?: string;
+        error?: string;
+      } = {};
       try {
         payload = await response.json();
       } catch {
         payload = {};
       }
 
+      if (payload.quota) {
+        setQuota(payload.quota);
+      }
+
       if (!response.ok || !payload.hunt) {
+        if (payload.code === 'DAILY_LIMIT_REACHED' || response.status === 429) {
+          setError(
+            payload.error ||
+              'Has agotado tus 2 generaciones con IA de hoy (día natural en España). Podrás volver a usarla a partir de las 00:00 h.'
+          );
+          return;
+        }
         throw new Error(
           payload.error || 'No se pudo generar la caza del tesoro con IA. Inténtalo de nuevo.'
         );
@@ -600,11 +1008,111 @@ export const AIHuntGenerator: React.FC<AIHuntGeneratorProps> = ({
             </div>
           </div>
 
+          {/* Quota exhausted notice + Copy JSON fallback */}
+          {quotaExhausted && (
+            <div className="rounded-2xl bg-[#FFF3CC] border border-[#C99B1D]/45 p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-[#7A5900] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-[#262626]">
+                    Has agotado tus {quota?.limit ?? DAILY_LIMIT_DEFAULT} usos de IA de hoy (día natural en España)
+                  </p>
+                  <p className="text-xs text-[#57524A] leading-relaxed">
+                    El contador se reinicia automáticamente a las <strong>00:00 h (hora de España)</strong>. Mientras tanto, puedes copiar el <strong>JSON</strong> o el <strong>prompt completo con esquema JSON</strong> para generarla en tu propia cuenta gratuita de Gemini u otra IA, y pegarlo aquí para abrir la vista previa editable.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyJson()}
+                  className="min-h-[42px] inline-flex items-center gap-2 rounded-xl bg-[#FED560] px-4 text-xs font-semibold text-[#262626] hover:bg-[#F2C541] transition-colors"
+                >
+                  {copiedKind === 'json' ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      JSON copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      Copiar JSON
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPrompt()}
+                  className="min-h-[42px] inline-flex items-center gap-2 rounded-xl border border-[#C99B1D] bg-white px-4 text-xs font-semibold text-[#7A5900] hover:bg-[#FAF7EE] transition-colors"
+                >
+                  {copiedKind === 'prompt' ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      Prompt copiado
+                    </>
+                  ) : (
+                    <>
+                      <FileJson className="w-4 h-4" />
+                      Copiar prompt + esquema JSON
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowJsonImport((prev) => !prev)}
+                  className="min-h-[42px] inline-flex items-center gap-2 rounded-xl border border-[#E4DDCB] bg-white px-4 text-xs font-medium text-[#262626] hover:bg-[#F2ECE0] transition-colors"
+                >
+                  <ClipboardPaste className="w-4 h-4" />
+                  {showJsonImport ? 'Ocultar importador JSON' : 'Pegar JSON generado'}
+                </button>
+              </div>
+
+              {showJsonImport && (
+                <div className="pt-3 border-t border-[#C99B1D]/25 space-y-2.5">
+                  <label
+                    htmlFor="ai-paste-json"
+                    className="block text-xs font-semibold text-[#262626]"
+                  >
+                    Pega aquí el JSON devuelto por tu IA (o editado manualmente)
+                  </label>
+                  <textarea
+                    id="ai-paste-json"
+                    rows={7}
+                    value={pastedJson}
+                    onChange={(e) => setPastedJson(e.target.value)}
+                    placeholder='{ "title": "...", "description": "...", "cityName": "...", "stages": [ ... ] }'
+                    className="w-full rounded-xl border border-[#C99B1D]/40 bg-white p-3 font-mono text-xs text-[#262626] focus:outline-none focus:border-[#C99B1D]"
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleLoadPastedJson}
+                      className="min-h-[40px] inline-flex items-center gap-2 rounded-xl bg-[#262626] px-4 text-xs font-semibold text-[#FED560] hover:bg-[#3A3A3A] transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      Cargar en vista previa editable
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Submit Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#E4DDCB] rounded-2xl p-4 sm:px-6">
-            <p className="text-xs text-[#57524A] leading-snug max-w-xl">
-              La caza se mostrará primero en <strong>vista previa editable</strong> con su plano. No se publicará hasta que pulses guardar o activar.
-            </p>
+            <div className="space-y-1 max-w-xl">
+              <p className="text-xs text-[#57524A] leading-snug">
+                La caza se mostrará primero en <strong>vista previa editable</strong> con su plano. No se publicará hasta que pulses guardar o activar.
+              </p>
+              <p className="text-[11px] font-medium text-[#7A5900]">
+                {isUnlimited
+                  ? 'Cuenta de administrador: generaciones con IA ilimitadas (gemini-helium · nivel alto)'
+                  : quota
+                    ? `Usos de IA disponibles hoy: ${quota.remaining ?? 0} de ${quota.limit ?? DAILY_LIMIT_DEFAULT} (se reinicia a las 00:00 h en España)`
+                    : `Límite diario: ${DAILY_LIMIT_DEFAULT} generaciones por día natural en España (00:00 h)`}
+              </p>
+            </div>
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
@@ -616,13 +1124,18 @@ export const AIHuntGenerator: React.FC<AIHuntGeneratorProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={generating}
+                disabled={generating || quotaExhausted}
                 className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#FED560] px-5 text-sm font-semibold text-[#262626] hover:bg-[#F2C541] disabled:opacity-60 whitespace-nowrap"
               >
                 {generating ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     Generando caza…
+                  </>
+                ) : quotaExhausted ? (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    Límite diario alcanzado (0/{quota?.limit ?? DAILY_LIMIT_DEFAULT})
                   </>
                 ) : (
                   <>
@@ -663,6 +1176,11 @@ export const AIHuntGenerator: React.FC<AIHuntGeneratorProps> = ({
               <p className="text-xs text-[#57524A]">
                 Revisa los textos y las chinchetas en el plano. Puedes guardarla como borrador o activarla al instante con su código de aula.
               </p>
+              {quotaExhausted && (
+                <p className="text-[11px] font-medium text-[#7A5900] pt-0.5">
+                  Has agotado tus {quota?.limit ?? DAILY_LIMIT_DEFAULT} usos de IA de hoy (se reinicia a las 00:00 h en España). Puedes copiar el JSON de esta ruta o guardarla ahora.
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -673,15 +1191,26 @@ export const AIHuntGenerator: React.FC<AIHuntGeneratorProps> = ({
               >
                 Ajustar formulario
               </button>
-              <button
-                type="button"
-                disabled={savingMode !== null || generating}
-                onClick={() => void handleGenerate()}
-                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#E4DDCB] bg-white text-xs font-medium text-[#262626] hover:bg-[#F2ECE0] disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
-                Regenerar
-              </button>
+              {quotaExhausted ? (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyJson()}
+                  className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#C99B1D] bg-[#FFF3CC] text-xs font-semibold text-[#7A5900] hover:bg-[#FCE8A6]"
+                >
+                  {copiedKind === 'json' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedKind === 'json' ? 'JSON copiado' : 'Copiar JSON'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={savingMode !== null || generating}
+                  onClick={() => void handleGenerate()}
+                  className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#E4DDCB] bg-white text-xs font-medium text-[#262626] hover:bg-[#F2ECE0] disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
+                  Regenerar
+                </button>
+              )}
               <button
                 type="button"
                 disabled={savingMode !== null || generating}

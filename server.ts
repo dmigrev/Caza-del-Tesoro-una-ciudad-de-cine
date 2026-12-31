@@ -31,6 +31,100 @@ const adminApp = firebaseProjectId
     : initializeApp({ projectId: firebaseProjectId })
   : null;
 
+const ADMIN_EMAIL = 'diegomiguelrevilla@gmail.com';
+const DAILY_AI_LIMIT = 2;
+const QUOTA_TIMEZONE = 'Europe/Madrid';
+const QUOTA_FILE_PATH = path.resolve(__dirname, '.ai-usage-quota.json');
+
+interface DailyQuotaInfo {
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  unlimited: boolean;
+  isAdmin: boolean;
+  dateKey: string;
+  timeZone: string;
+}
+
+interface VerifiedTeacher {
+  uid: string;
+  isAdmin: boolean;
+}
+
+type QuotaStore = Record<string, Record<string, number>>;
+
+function getSpainDateKey(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: QUOTA_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+let quotaStore: QuotaStore = (() => {
+  try {
+    if (!fs.existsSync(QUOTA_FILE_PATH)) return {};
+    const parsed = JSON.parse(fs.readFileSync(QUOTA_FILE_PATH, 'utf8')) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return parsed as QuotaStore;
+  } catch {
+    return {};
+  }
+})();
+
+function persistQuotaStore(todayKey: string): void {
+  // Keep only today's bucket so the file stays tiny over time.
+  const pruned: QuotaStore = {};
+  if (quotaStore[todayKey]) {
+    pruned[todayKey] = quotaStore[todayKey];
+  }
+  quotaStore = pruned;
+
+  try {
+    fs.writeFileSync(QUOTA_FILE_PATH, JSON.stringify(quotaStore), 'utf8');
+  } catch {
+    // Non-fatal fallback: keep counter in memory if filesystem is read-only.
+  }
+}
+
+function getDailyQuota(teacher: VerifiedTeacher): DailyQuotaInfo {
+  const dateKey = getSpainDateKey();
+  if (teacher.isAdmin) {
+    return {
+      limit: null,
+      used: 0,
+      remaining: null,
+      unlimited: true,
+      isAdmin: true,
+      dateKey,
+      timeZone: QUOTA_TIMEZONE,
+    };
+  }
+  const used = Math.max(0, Number(quotaStore[dateKey]?.[teacher.uid] ?? 0));
+  return {
+    limit: DAILY_AI_LIMIT,
+    used,
+    remaining: Math.max(0, DAILY_AI_LIMIT - used),
+    unlimited: false,
+    isAdmin: false,
+    dateKey,
+    timeZone: QUOTA_TIMEZONE,
+  };
+}
+
+function consumeDailyQuota(teacher: VerifiedTeacher): DailyQuotaInfo {
+  if (teacher.isAdmin) {
+    return getDailyQuota(teacher);
+  }
+  const dateKey = getSpainDateKey();
+  const dayBucket = { ...(quotaStore[dateKey] ?? {}) };
+  dayBucket[teacher.uid] = Math.max(0, Number(dayBucket[teacher.uid] ?? 0)) + 1;
+  quotaStore = { ...quotaStore, [dateKey]: dayBucket };
+  persistQuotaStore(dateKey);
+  return getDailyQuota(teacher);
+}
+
 // Shared server-side Gemini client (API key stays strictly on the server).
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -226,17 +320,22 @@ const HUNT_RESPONSE_SCHEMA = {
   required: ['title', 'description', 'cityName', 'stages'],
 };
 
-async function createInteractionWithRetry(ai: GoogleGenAI, systemInstruction: string, prompt: string) {
+async function createInteractionWithRetry(
+  ai: GoogleGenAI,
+  model: 'gemini-helium' | 'gemini-3.5-flash-lite',
+  systemInstruction: string,
+  prompt: string
+) {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       return await ai.interactions.create({
-        model: 'gemini-helium',
+        model,
         store: false,
         system_instruction: systemInstruction,
         input: prompt,
         generation_config: {
-          thinking_level: 'medium',
+          thinking_level: 'high',
         },
         response_format: {
           type: 'text',
@@ -365,22 +464,24 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
-  app.post('/api/ai/generate-hunt', async (req, res) => {
-    // 1. Verify authenticated teacher ID token (needs no IAM)
+  async function verifyTeacher(
+    req: express.Request,
+    res: express.Response
+  ): Promise<VerifiedTeacher | null> {
     if (!adminApp) {
       res.status(503).json({
         error: 'No se pudo verificar la autenticación del servidor. Revisa la configuración de Firebase.',
       });
-      return;
+      return null;
     }
 
     const authHeader = req.headers.authorization ?? '';
     const tokenMatch = /^Bearer\s+(.+)$/i.exec(authHeader);
     if (!tokenMatch) {
       res.status(401).json({
-        error: 'Inicia sesión con tu cuenta docente para generar cazas con inteligencia artificial.',
+        error: 'Inicia sesión con tu cuenta docente para usar la generación con inteligencia artificial.',
       });
-      return;
+      return null;
     }
 
     try {
@@ -389,11 +490,40 @@ async function startServer() {
         res.status(403).json({
           error: 'Tu cuenta docente necesita tener el correo verificado.',
         });
-        return;
+        return null;
       }
+      const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+      return {
+        uid: decoded.uid,
+        isAdmin: email === ADMIN_EMAIL,
+      };
     } catch {
       res.status(401).json({
         error: 'La sesión docente ha caducado o no es válida. Vuelve a iniciar sesión e inténtalo de nuevo.',
+      });
+      return null;
+    }
+  }
+
+  app.get('/api/ai/quota', async (req, res) => {
+    const teacher = await verifyTeacher(req, res);
+    if (!teacher) return;
+    res.json({ quota: getDailyQuota(teacher) });
+  });
+
+  app.post('/api/ai/generate-hunt', async (req, res) => {
+    // 1. Verify authenticated teacher ID token (needs no IAM)
+    const teacher = await verifyTeacher(req, res);
+    if (!teacher) return;
+
+    // 2. Enforce 2 uses per calendar day in Spain (Europe/Madrid) for non-admin teachers
+    const currentQuota = getDailyQuota(teacher);
+    if (!teacher.isAdmin && (currentQuota.remaining ?? 0) <= 0) {
+      res.status(429).json({
+        code: 'DAILY_LIMIT_REACHED',
+        error:
+          'Has agotado tus 2 generaciones con IA de hoy (día natural en España). El contador se reinicia a las 00:00 h. Mientras tanto, puedes copiar el JSON o el prompt para generarla con tu propia cuenta de IA.',
+        quota: currentQuota,
       });
       return;
     }
@@ -453,7 +583,13 @@ async function startServer() {
 
     try {
       const ai = getGeminiClient();
-      const interaction = await createInteractionWithRetry(ai, systemInstruction, promptLines.join('\n'));
+      const selectedModel = teacher.isAdmin ? 'gemini-helium' : 'gemini-3.5-flash-lite';
+      const interaction = await createInteractionWithRetry(
+        ai,
+        selectedModel,
+        systemInstruction,
+        promptLines.join('\n')
+      );
       const jsonText = interaction.output_text?.trim();
       if (!jsonText) {
         res.status(502).json({
@@ -464,7 +600,8 @@ async function startServer() {
 
       const parsed = JSON.parse(jsonText) as unknown;
       const hunt = sanitizeGeneratedHunt(parsed, city, stageCount, taskPreference, allowManualCheckIn);
-      res.json({ hunt });
+      const updatedQuota = consumeDailyQuota(teacher);
+      res.json({ hunt, quota: updatedQuota });
     } catch (err) {
       const status = (err as { status?: number } | null)?.status;
       const msg = err instanceof Error ? err.message : String(err);
