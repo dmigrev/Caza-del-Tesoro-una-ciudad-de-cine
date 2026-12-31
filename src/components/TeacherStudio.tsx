@@ -11,6 +11,7 @@ import {
   Download,
   FileUp,
   Film,
+  Globe,
   HelpCircle,
   Loader2,
   LogOut,
@@ -62,6 +63,7 @@ import { formatCoords, formatDistance } from '../lib/geo';
 import { FieldMap, stageDocToMapStage } from './FieldMap';
 import { MoodleImportModal } from './MoodleImportModal';
 import { AIHuntGenerator } from './AIHuntGenerator';
+import { OpenDataHuntGenerator } from './OpenDataHuntGenerator';
 import { CineGuidePanel } from './CineGuidePanel';
 import { StageImagesGallery } from './StageImagesGallery';
 import {
@@ -133,6 +135,7 @@ export const TeacherStudio: React.FC<TeacherStudioProps> = ({
   const [tab, setTab] = useState<StudioTab>('stages');
   const [importOpen, setImportOpen] = useState(false);
   const [aiGeneratorOpen, setAiGeneratorOpen] = useState(false);
+  const [openDataGeneratorOpen, setOpenDataGeneratorOpen] = useState(false);
   const [confirmRestoreOpen, setConfirmRestoreOpen] = useState(false);
   const [alsoSetAsDefault, setAlsoSetAsDefault] = useState(true);
   const [restoringDefault, setRestoringDefault] = useState(false);
@@ -798,8 +801,25 @@ export const TeacherStudio: React.FC<TeacherStudioProps> = ({
           />
         )}
 
+        {/* OPEN DATA HUNT GENERATOR */}
+        {!selectedHunt && openDataGeneratorOpen && (
+          <OpenDataHuntGenerator
+            onCancel={() => setOpenDataGeneratorOpen(false)}
+            onCreated={(hunt, activated) => {
+              setOpenDataGeneratorOpen(false);
+              setSelectedHuntId(hunt.id);
+              setTab('stages');
+              showToast(
+                activated
+                  ? `¡«${hunt.title}» creada y activada! Código para el alumnado: ${hunt.joinCode}`
+                  : `Borrador «${hunt.title}» guardado con ${hunt.totalStages} etapas`
+              );
+            }}
+          />
+        )}
+
         {/* HUNT LIBRARY */}
-        {!selectedHunt && !aiGeneratorOpen && (
+        {!selectedHunt && !aiGeneratorOpen && !openDataGeneratorOpen && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
@@ -1104,6 +1124,34 @@ export const TeacherStudio: React.FC<TeacherStudioProps> = ({
                 })}
               </div>
             )}
+
+            {/* Featured Open Data Generator card (bottom of Teacher Panel library) */}
+            <div className="bg-[#FFF3CC]/60 border border-[#C99B1D]/40 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-semibold text-[#7A5900] inline-flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                  Datos abiertos · Sin límites ni clave
+                </p>
+                <h2 className="text-lg font-semibold text-[#262626]">
+                  Generar con OpenStreetMap + Wikipedia y Wikidata
+                </h2>
+                <p className="text-xs text-[#57524A] max-w-2xl">
+                  Obtén lugares reales con coordenadas GPS exactas y resúmenes históricos públicos de Wikipedia y Wikidata para montar y editar un recorrido en segundos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatingNew(false);
+                  setAiGeneratorOpen(false);
+                  setOpenDataGeneratorOpen(true);
+                }}
+                className="min-h-[42px] px-4 rounded-xl bg-[#FED560] text-[#262626] text-xs font-semibold hover:bg-[#F2C541] transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                Abrir generador abierto
+              </button>
+            </div>
           </div>
         )}
 
